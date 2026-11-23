@@ -61,5 +61,20 @@ def test_the_reference_step_replaces_only_the_sync_reference(tmp_path):
     assert new["references"]["face"] == old["references"]["face"]
     assert len(new["references"]["sync"]["values"]) == 150
     assert abs(sum(new["references"]["sync"]["weights"]) - 1) < 1e-9
-    assert report["auc_fake_vs_real"] == 1.0
-    assert report["fakes_past_the_flag_line"] == 1.0
+    assert report["sync"]["auc_fake_vs_real"] == 1.0
+    assert report["sync"]["fakes_past_the_flag_line"] == 1.0
+
+
+def test_the_gen_reference_is_rebuilt_only_when_its_scores_are_given(tmp_path):
+    test_the_reference_step_replaces_only_the_sync_reference(tmp_path)
+    rows = [{"clip_id": f"r{i}", "label": 0, "logit": i / 100} for i in range(120)]
+    _write(tmp_path / "gen.csv", ["clip_id", "label", "logit"], rows)
+    report = module.reference(
+        tmp_path,
+        tmp_path / "v2.json",
+        tmp_path / "v3.json",
+        gen_scores=tmp_path / "gen.csv",
+    )
+    new = json.loads((tmp_path / "v3.json").read_text(encoding="utf-8"))
+    assert len(new["references"]["gen"]["values"]) == 120
+    assert report["gen"]["real_clips"] == 120

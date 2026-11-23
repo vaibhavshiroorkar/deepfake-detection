@@ -1,5 +1,5 @@
 {
- "note": "Website models (not the study's). A check left out keeps the P-001 model. DDF_WEB_MODELS=p001 rolls back. Chosen 11-19 on results/v2-eval/report.json: AntiDeepfake XLS-R 1B beat the P-001 voice model on In-the-Wild, ASVspoof and Veo 3; no face candidate worked on DF26, so the face stays. 11-19: a generated-video check (gen) added, a linear head on CLIP face embeddings trained on HiFi-AVDF; it caught 31-43% of fakes from generators it never saw at 5 in 100 real clips (results/gen-probe/report.json).",
+ "note": "Website models (not the study's). A check left out keeps the P-001 model. DDF_WEB_MODELS=p001 rolls back. Chosen 11-19 on results/v2-eval/report.json: AntiDeepfake XLS-R 1B beat the P-001 voice model on In-the-Wild, ASVspoof and Veo 3; no face candidate worked on DF26, so the face stays. 11-19: a generated-video check (gen) added, a linear head on CLIP face embeddings trained on HiFi-AVDF; it caught 31-43% of fakes from generators it never saw at 5 in 100 real clips (results/gen-probe/report.json). 11-23: the lip-sync heads and the gen head were lost and rebuilt on public HiFi-AVDF (scripts/web_check_features.py, train_sync_path.py, web_gen_retrain.py); their lines are in results/web-calibration-v3.json (scripts/web_sync_calibrate.py).",
  "voice": {
   "loader": "antideepfake",
   "file": "models/pretrained/xls-r-1b-anti-deepfake/model.safetensors",
@@ -7,14 +7,17 @@
   "column": "voice_adf_xlsr1b"
  },
  "calibration": {
-  "video": "results/web-calibration-v2.json",
+  "video": "results/web-calibration-v3.json",
   "picture": "results/web-calibration-picture.json"
  },
  "gen": {
   "loader": "genprobe",
   "file": "models/website/gen-probe.json",
-  "sha256": "6511a49a06395cbbfe5a360dbc7bb077c553ea83e920b0850481400d93fde8b5",
+  "sha256": "3018c3820e6ca9034071bb3665c1197221e0122d04828612b6e6aa59d5772cab",
   "column": "face_gen",
   "scores": "results/gen-probe/cache-scores.csv"
+ },
+ "sync": {
+  "dir": "models/website/sync"
  }
 }

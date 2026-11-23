@@ -80,32 +80,62 @@ def auc(real: list[float], fake: list[float]) -> float:
     return float(((f[:, None] > r[None, :]) + 0.5 * (f[:, None] == r[None, :])).mean())
 
 
-def reference(predictions: Path, calibration: Path, out: Path) -> dict:
-    scores = clip_scores(predictions)
+def _replace(data: dict, check: str, scores: dict[str, tuple[int, float]]) -> dict:
+    """Put the real clips' scores in as `check`'s reference; report how the line separates the fakes."""
     real = sorted(v for label, v in scores.values() if label == 0)
     fake = [v for label, v in scores.values() if label == 1]
     if len(real) < 100:
-        raise SystemExit(f"only {len(real)} calib real clips; too few to place a line")
-    data = json.loads(calibration.read_text(encoding="utf-8"))
-    data["references"]["sync"] = {
-        "values": real,
-        "weights": [1 / len(real)] * len(real),
-    }
+        raise SystemExit(
+            f"only {len(real)} {check} real clips; too few to place a line"
+        )
+    data["references"][check] = {"values": real, "weights": [1 / len(real)] * len(real)}
     line = float(np.quantile(real, data["meta"]["flag_quantile"]))
-    report = {
-        "calib_real_clips": len(real),
-        "calib_fake_clips": len(fake),
-        "auc_fake_vs_real": round(auc(real, fake), 4),
-        "fakes_past_the_flag_line": round(float(np.mean(np.asarray(fake) > line)), 4),
-        "flag_quantile": data["meta"]["flag_quantile"],
+    return {
+        "real_clips": len(real),
+        "fake_clips": len(fake),
+        "auc_fake_vs_real": round(auc(real, fake), 4) if fake else None,
+        "fakes_past_the_flag_line": round(float(np.mean(np.asarray(fake) > line)), 4)
+        if fake
+        else None,
     }
-    data["meta"]["sync_rebuilt"] = {
+
+
+def _gen_scores(path: Path) -> dict[str, tuple[int, float]]:
+    with path.open(newline="", encoding="utf-8") as handle:
+        return {
+            r["clip_id"]: (int(r["label"]), float(r["logit"]))
+            for r in csv.DictReader(handle)
+        }
+
+
+def reference(
+    predictions: Path,
+    calibration: Path,
+    out: Path,
+    stems: tuple[str, ...] = ("calib",),
+    gen_scores: Path | None = None,
+) -> dict:
+    """The live calibration with the sync reference (and with `gen_scores`, the gen reference) rebuilt.
+
+    `stems` are the split files whose real clips place the sync line; the train split never does.
+    """
+    data = json.loads(calibration.read_text(encoding="utf-8"))
+    scores = {}
+    for stem in stems:
+        scores |= clip_scores(predictions, stem)
+    report = {"sync": _replace(data, "sync", scores) | {"from": list(stems)}}
+    if gen_scores is not None:
+        report["gen"] = _replace(data, "gen", _gen_scores(gen_scores))
+    report["flag_quantile"] = data["meta"]["flag_quantile"]
+    data["meta"]["rebuilt_11_23"] = {
         "built": date.today().isoformat(),
         "note": (
-            "The P-001 sync heads were lost on 11-23. The sync reference is the rebuilt heads' scores on "
-            "held-out HiFi-AVDF real clips (scripts/web_sync_calibrate.py); every other reference, the "
-            "combined and fusion references, the outcomes and the parts lines are still those of the "
-            "P-001 heads."
+            "The P-001 sync heads and the generated-video head were lost on 11-23 and rebuilt on public "
+            "HiFi-AVDF. The sync reference is the rebuilt heads' scores on HiFi-AVDF real clips they were not "
+            "trained on; the gen reference, when rebuilt, is the new head's scores on HiFi-AVDF real clips, "
+            "each from a head trained without that clip's generator (scripts/web_sync_calibrate.py). The "
+            "face and voice references, the combined and fusion references, the outcomes and the parts "
+            "lines are unchanged."
         ),
         **report,
     }
@@ -123,11 +153,21 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--predictions", type=Path, required=True)
     r.add_argument("--calibration", type=Path, required=True)
     r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--stems", nargs="+", default=["calib"])
+    r.add_argument("--gen-scores", type=Path)
     arguments = parser.parse_args(argv)
     if arguments.step == "split":
         print(split(arguments.manifest, arguments.out))
     else:
-        print(reference(arguments.predictions, arguments.calibration, arguments.out))
+        print(
+            reference(
+                arguments.predictions,
+                arguments.calibration,
+                arguments.out,
+                tuple(arguments.stems),
+                arguments.gen_scores,
+            )
+        )
     return 0
 
 

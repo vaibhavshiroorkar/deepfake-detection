@@ -13,8 +13,8 @@ once, then:
         --output runs/web-checks/features
 
 Resumable: a clip already in the index is skipped. Failures are written to the index, never dropped.
-`--shard i --of n` runs one of n workers, each with its own index-i.csv; real clips go first so the
-lip-sync heads can train before the generated clips are done. `--merge` joins the shards' indexes into
+`--shard i --of n` runs one of n workers, each with its own index-i.csv; whole pairs come in a fixed
+random order, so a run cut short still leaves balanced pairs. `--merge` joins the shards' indexes into
 index.csv, the file `train_sync_path.py` reads.
 """
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import shutil
 import tempfile
 from pathlib import Path
@@ -34,11 +35,31 @@ INDEX_FIELDS = ("window_id", "clip_id", "status", "face")
 CLIP_DIR = PROJECT_ROOT / "models" / "pretrained" / "clip-vit-large-patch14"
 
 
-def _done(index: Path) -> set[str]:
-    if not index.exists():
-        return set()
-    with index.open(newline="", encoding="utf-8") as handle:
-        return {row["clip_id"] for row in csv.DictReader(handle)}
+def _order(source: str) -> int:
+    # Salted: an unsalted hash is the split's own (web_sync_calibrate.fold), which put every training
+    # pair first and left the held-out clips for last (found 11-23).
+    return int(hashlib.sha256(f"order:{source}".encode()).hexdigest()[:8], 16)
+
+
+def _first(row: dict) -> bool:
+    """Real clips outside the training split come first: they place the lip-sync line."""
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    spec = spec_from_file_location(
+        "web_sync_calibrate", PROJECT_ROOT / "scripts" / "web_sync_calibrate.py"
+    )
+    calibrate = module_from_spec(spec)
+    spec.loader.exec_module(calibrate)
+    return row["clip_fake"] == "0" and calibrate.fold(row["source"]) != "train"
+
+
+def _done(output: Path) -> set[str]:
+    """Clips any worker has finished: a clip can move between workers when the work is split anew."""
+    done = set()
+    for index in output.glob("index-*.csv"):
+        with index.open(newline="", encoding="utf-8") as handle:
+            done |= {row["clip_id"] for row in csv.DictReader(handle)}
+    return done
 
 
 class _Embeddings:
@@ -141,13 +162,19 @@ def main(argv: list[str] | None = None) -> int:
     index = arguments.output / f"index-{arguments.shard}.csv"
     store = arguments.output / "gen-embeddings"
     store.mkdir(exist_ok=True)
-    done = _done(index)
+    done = _done(arguments.output)
     with arguments.manifest.open(newline="", encoding="utf-8") as handle:
-        rows = sorted(csv.DictReader(handle), key=lambda r: r["clip_fake"] != "0")
+        rows = sorted(
+            csv.DictReader(handle),
+            key=lambda r: (not _first(r), _order(r["source"]), r["clip_id"]),
+        )
+    # Whole pairs (a real clip and its generated copy) in a random but fixed order, so the run can be cut
+    # short at any time and still leave balanced pairs from every generator.
     rows = [
         r
-        for n, r in enumerate(rows)
-        if n % arguments.of == arguments.shard and r["clip_id"] not in done
+        for r in rows
+        if _order(r["source"]) % arguments.of == arguments.shard
+        and r["clip_id"] not in done
     ]
     print(f"{len(done)} clips done, {len(rows)} to go", flush=True)
     new_index = not index.exists()

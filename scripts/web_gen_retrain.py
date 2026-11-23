@@ -97,6 +97,15 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
     )
     scores = held_out_scores(x, y, gens)
+    with (arguments.features / "gen-scores.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as f:
+        writer = csv.writer(f)
+        writer.writerow(["clip_id", "label", "logit"])
+        writer.writerows(
+            [i, int(label), f"{s:.6f}"]
+            for i, label, s in zip(ids, y, scores, strict=True)
+        )
     report = {
         "clips": len(ids),
         "generator_id": measured,
