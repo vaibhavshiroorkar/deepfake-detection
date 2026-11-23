@@ -160,3 +160,10 @@ def test_a_generated_video_check_is_loaded_as_a_live_check(tmp_path, monkeypatch
     assert (
         set(live) == {"gen"} and live["gen"].check == "face"
     )  # it reads the face crops
+
+
+def test_a_live_model_whose_file_is_missing_is_left_out(tmp_path, caplog):
+    choice = {"gen": {"loader": "genprobe", "file": "gone.json", "sha256": "0" * 64}}
+    with caplog.at_level("WARNING"):
+        assert candidates.website_models(choice, tmp_path, "cpu") == {}
+    assert "gone.json" in caplog.text

@@ -17,6 +17,7 @@ speech anti-spoofing corpora, mean-pooled, with a two-way linear head (index 0 i
 from __future__ import annotations
 
 import hashlib
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,7 @@ IMAGENET_MEAN = torch.tensor((0.485, 0.456, 0.406)).view(1, 3, 1, 1)
 IMAGENET_STD = torch.tensor((0.229, 0.224, 0.225)).view(1, 3, 1, 1)
 CLIP_MEAN = torch.tensor((0.48145466, 0.4578275, 0.40821073)).view(1, 3, 1, 1)
 CLIP_STD = torch.tensor((0.26862954, 0.26130258, 0.27577711)).view(1, 3, 1, 1)
+log = logging.getLogger(__name__)
 
 
 def sha256(path: Path) -> str:
@@ -368,6 +370,10 @@ def website_models(choice: dict, root: Path, device: str) -> dict[str, OnBatch]:
     for check, batch in BATCH_OF.items():
         entry = choice.get(check)
         if entry is None:
+            continue
+        if not (root / entry["file"]).exists():
+            # The server still starts; that check falls back to the study's model or says it is unavailable.
+            log.warning("The live %s model is off: %s is missing", check, entry["file"])
             continue
         path = verified(root / entry["file"], entry["sha256"])
         live[check] = OnBatch(LOADERS[entry["loader"]](path, device).eval(), batch)

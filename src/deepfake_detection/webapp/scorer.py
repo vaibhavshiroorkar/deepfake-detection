@@ -15,11 +15,13 @@ test clips were:
    alignment heads; a window needs a face in 80% of its 50 frames.
 
 A check that cannot run returns no score and a reason. The models load once, in
-`Scorer.__init__`; a cold start takes about two minutes on two CPU threads.
+`Scorer.__init__`; a cold start takes about two minutes on two CPU threads. A check whose trained
+files are absent is left out with a warning, and every upload gets `UNAVAILABLE` as its reason.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 import shutil
 from dataclasses import dataclass, field
@@ -43,6 +45,8 @@ MIN_FACE = 0.8  # as scripts/train_sync_path.py
 WINDOW_FRAMES = 50
 HOP = 640  # 16 kHz samples per 25 fps frame
 BRANCH_VIEW = {"face": ("visual", "visual_view"), "voice": ("audio", "audio_view")}
+UNAVAILABLE = "this check is not available right now"
+log = logging.getLogger(__name__)
 
 
 def verified_avhubert(path: Path) -> Path:
@@ -110,7 +114,7 @@ class ScoreReport:
 class _Models:
     preprocessor: object
     branches: dict[str, list[torch.nn.Module]]
-    avhubert: torch.nn.Module
+    avhubert: torch.nn.Module | None
     heads: list[torch.nn.Module]
 
 
@@ -127,35 +131,38 @@ class Scorer:
         self.extra: dict[str, dict] = {}
         # check -> model that replaces the study's three seeds for that check (the website's v2 models)
         self.replace: dict[str, object] = {}
+        # Checks whose trained files are absent; the site's own replacements (web-models.json) may fill them.
+        self.missing: set[str] = set()
         checkpoints = root / "runs" / "p001" / "checkpoints"
-        branches = {
-            check: [
-                load_branch(checkpoints / f"{branch}-seed{seed}.pt", branch)[0]
-                .to(device)
-                .eval()
-                for seed in SEEDS
+        branches = {}
+        for check, (branch, _) in BRANCH_VIEW.items():
+            files = [checkpoints / f"{branch}-seed{seed}.pt" for seed in SEEDS]
+            if not _present(check, files):
+                self.missing.add(check)
+                continue
+            branches[check] = [
+                load_branch(f, branch)[0].to(device).eval() for f in files
             ]
-            for check, (branch, _) in BRANCH_VIEW.items()
-        }
-        heads = []
-        for seed in SEEDS:
-            state = torch.load(
-                root / "runs" / "p001" / "sync" / f"sync-seed{seed}.pt",
-                map_location="cpu",
-                weights_only=True,
-            )
-            head = AlignmentHead(width=768)
-            head.load_state_dict(state["state_dict"])
-            heads.append(head.to(device).eval())
-        init_worker(str(root / "models" / "mediapipe" / "face_landmarker.task"), 64.0)
+        heads, avhubert = [], None
+        sync_files = [
+            root / "runs" / "p001" / "sync" / f"sync-seed{s}.pt" for s in SEEDS
+        ]
+        landmarker = root / "models" / "mediapipe" / "face_landmarker.task"
+        avhubert_file = root / "models" / "avhubert" / "base_vox_iter5.pt"
+        if _present("sync", [*sync_files, landmarker, avhubert_file]):
+            for path in sync_files:
+                state = torch.load(path, map_location="cpu", weights_only=True)
+                head = AlignmentHead(width=768)
+                head.load_state_dict(state["state_dict"])
+                heads.append(head.to(device).eval())
+            init_worker(str(landmarker), 64.0)
+            avhubert = load_avhubert(verified_avhubert(avhubert_file)).to(device).eval()
+        else:
+            self.missing.add("sync")
         self.models = _Models(
             preprocessor=build_preprocessor(code_version="p001", device=device),
             branches=branches,
-            avhubert=load_avhubert(
-                verified_avhubert(root / "models" / "avhubert" / "base_vox_iter5.pt")
-            )
-            .to(device)
-            .eval(),
+            avhubert=avhubert,
             heads=heads,
         )
 
@@ -290,6 +297,8 @@ class Scorer:
             batch = collate_branch_items([item])
             if check in self.replace:
                 out[check] = CheckResult((self.replace[check](batch),))
+            elif check not in self.models.branches:
+                out[check] = CheckResult(None, UNAVAILABLE)
             else:
                 probs = []
                 with torch.inference_mode():
@@ -313,7 +322,7 @@ class Scorer:
                         )
                     },
                 )
-            if check == "face":
+            if check == "face" and out[check].probabilities is not None:
                 explained = self._explain_face(
                     batch.values.to(self.device), neutral, offset, top
                 )
@@ -340,6 +349,8 @@ class Scorer:
     def _sync(self, neutral: Path) -> tuple[CheckResult, dict]:
         from deepfake_detection.avsync.features import encode, prepare_window
 
+        if not self.models.heads:
+            return CheckResult(None, UNAVAILABLE), {"loudness_db": [], "windows": []}
         windows, loudness = [], None
         for start in SYNC_STARTS:
             face, crops, audio = prepare_window((str(neutral), start))
@@ -372,6 +383,14 @@ class Scorer:
             for w, m in zip(windows, misfit.mean(axis=0), strict=True)
         ]
         return CheckResult(probabilities), trace
+
+
+def _present(check: str, files: list[Path]) -> bool:
+    """True when every file exists; otherwise the check is left out, said once in the log."""
+    absent = [str(f) for f in files if not f.exists()]
+    if absent:
+        log.warning("The %s check is off: missing %s", check, ", ".join(absent))
+    return not absent
 
 
 def _loudness_db(audio: np.ndarray) -> list[float]:
