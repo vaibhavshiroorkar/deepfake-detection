@@ -376,13 +376,17 @@ def make_scorer():
     """The scorer. Loading takes about a minute: on the first upload, or at start with --preload-detector.
 
     CPU by default, the path checked against the study's scores; DDF_SCORER_DEVICE=cuda for a faster demo.
-    With results/web-models.json the face and voice models it names replace the study's.
+    With results/web-models.json the face and voice models it names replace the study's, and its "sync"
+    entry names the folder of the lip-sync heads (rebuilt on public data on 11-23).
     """
     from deepfake_detection.webapp.scorer import Scorer
 
     device = os.environ.get("DDF_SCORER_DEVICE", "cpu")
-    scorer = Scorer(device=device)
     choice = web_models()
+    sync = (choice or {}).get("sync")
+    scorer = Scorer(
+        device=device, sync_dir=PROJECT_ROOT / sync["dir"] if sync else None
+    )
     if choice is not None:
         from deepfake_detection.webapp.candidates import website_models
 

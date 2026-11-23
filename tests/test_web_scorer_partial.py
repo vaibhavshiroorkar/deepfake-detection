@@ -44,3 +44,12 @@ def test_a_scorer_without_trained_models_starts_and_names_the_checks_it_cannot_r
     assert report.checks["voice"].reason == UNAVAILABLE
     assert report.checks["sync"].reason == UNAVAILABLE
     assert report.checks["face"].probabilities is None
+
+
+def test_the_sync_heads_come_from_the_given_folder(tmp_path, caplog):
+    with caplog.at_level("WARNING"):
+        scorer = Scorer(
+            root=tmp_path / "empty", device="cpu", sync_dir=tmp_path / "heads"
+        )
+    assert "sync" in scorer.missing
+    assert str(tmp_path / "heads" / "sync-seed17.pt") in caplog.text

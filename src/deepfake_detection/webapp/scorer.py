@@ -119,7 +119,13 @@ class _Models:
 
 
 class Scorer:
-    def __init__(self, root: Path = PROJECT_ROOT, device: str = "cpu") -> None:
+    def __init__(
+        self,
+        root: Path = PROJECT_ROOT,
+        device: str = "cpu",
+        sync_dir: Path | None = None,
+    ) -> None:
+        """`sync_dir` holds sync-seed{17,29,43}.pt; by default the study's P-001 heads."""
         from deepfake_detection.avsync.features import init_worker
         from deepfake_detection.avsync.heads import AlignmentHead
         from deepfake_detection.branches.registry import load_branch
@@ -144,9 +150,8 @@ class Scorer:
                 load_branch(f, branch)[0].to(device).eval() for f in files
             ]
         heads, avhubert = [], None
-        sync_files = [
-            root / "runs" / "p001" / "sync" / f"sync-seed{s}.pt" for s in SEEDS
-        ]
+        sync_dir = sync_dir or root / "runs" / "p001" / "sync"
+        sync_files = [sync_dir / f"sync-seed{s}.pt" for s in SEEDS]
         landmarker = root / "models" / "mediapipe" / "face_landmarker.task"
         avhubert_file = root / "models" / "avhubert" / "base_vox_iter5.pt"
         if _present("sync", [*sync_files, landmarker, avhubert_file]):
