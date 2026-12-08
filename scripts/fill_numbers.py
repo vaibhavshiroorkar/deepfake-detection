@@ -29,7 +29,9 @@ def render(value, style: str | None, latex: bool = False) -> str:
         # The p-values come from 1,000 bootstrap resamples, which cannot resolve below 1/1,000.
         return "$<$0.001" if latex else "<0.001"
     if style == "3" or isinstance(value, float):
-        return f"{float(value):.3f}"
+        text = f"{float(value):.3f}"
+        # In LaTeX text mode a bare "-" prints a hyphen; a minus sign needs math mode.
+        return "$-$" + text[1:] if latex and text.startswith("-") else text
     return str(value)
 
 

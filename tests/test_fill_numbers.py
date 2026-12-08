@@ -39,6 +39,13 @@ def test_a_bootstrap_p_of_zero_prints_as_a_bound() -> None:
     assert fill_numbers.fill("{{z.p|p}}", numbers, latex=True) == "$<$0.001"
 
 
+def test_a_negative_number_prints_a_minus_sign_in_latex() -> None:
+    # A bare "-0.007" in LaTeX text mode prints a hyphen, not a minus sign.
+    numbers = {"d.gain": {"value": -0.0074, "source": "x"}}
+    assert fill_numbers.fill("{{d.gain}}", numbers, latex=True) == "$-$0.007"
+    assert fill_numbers.fill("{{d.gain}}", numbers) == "-0.007"
+
+
 def test_percent_is_escaped_for_latex() -> None:
     assert (
         fill_numbers.fill("{{a.fpr|pct}} flagged", NUMBERS, latex=True)
