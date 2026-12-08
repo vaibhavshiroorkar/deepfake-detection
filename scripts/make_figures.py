@@ -49,6 +49,8 @@ plt.rcParams.update(
         "axes.spines.right": False,
         "savefig.dpi": 300,
         "savefig.bbox": "tight",
+        # TrueType, not the default Type 3: IEEE PDF eXpress rejects Type 3 fonts.
+        "pdf.fonttype": 42,
     }
 )
 
@@ -509,6 +511,8 @@ def draw_pipeline():
 def _save(fig, name: str) -> str:
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / name, facecolor="white")
+    # The paper takes the vector copy (IEEE wants vector charts); slides and poster take the PNG.
+    fig.savefig((OUT / name).with_suffix(".pdf"), facecolor="white")
     plt.close(fig)
     return name
 

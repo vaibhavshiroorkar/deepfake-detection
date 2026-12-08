@@ -75,7 +75,8 @@ Chosen 11-16: prepare the rebuild now, with no GPU and no change to anything H2 
   - the three roll numbers;
   - that the slide master from the October deck is still the college's current one.
 - Ask the guide what "Batch" means on the report. It is set to 2023-27; the academic year is 2026-27.
-- Upload `deliverables/build/overleaf/report.zip` and `paper.zip` to Overleaf, compile with pdfLaTeX, and send any error.
+- Upload `deliverables/build/overleaf/report.zip` and `paper.zip` to Overleaf, compile with pdfLaTeX, and send any error. The paper zip was rebuilt 12-08 after the IEEE checklist pass (10 pages, vector figures); replace the old Overleaf copy with it. Read the PDF once at 100% zoom; the local build uses Tectonic's fallback font, so line breaks on Overleaf will differ.
+- Paper, left from the 12-08 IEEE checklist pass (Vaibhav): confirm the venue's page limit and paper size; the three charts now print full width at natural size (8 pt or more), which took the paper from 9 to 10 pages. If a limit bites, the charts repeat Tables V, VIII and X and could go. Also open: negative table values print with a hyphen, not a minus sign; the 24 references were not re-checked against their sources in this pass; no code or data availability statement.
 - Copy `fig_flow1.png` to `fig_flow7.png` from the Overleaf project into `deliverables/figures/` and commit them; until then `deliverables/overleaf.py` builds the report with framed placeholders for those seven flowcharts.
 - Read the paper and the slides and challenge every claim. Practise the talk once with the speaker notes.
 - Decide whether to delete `mlartifacts/`, `mlruns/` and `mlflow.db` (6.8 GB of September to October tracking records) and `dist/` (an old package build and the October `final-report.pdf`).

@@ -16,6 +16,17 @@
 % The pct style prints an escaped percent sign, so it is safe in LaTeX.
 
 \usepackage{array}
+
+% Four authors set two per row. IEEEtran has no command for a second author
+% row, so this closes the first row and opens another.
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+
 \begin{document}
 
 \title{Multimodal Audiovisual Deepfake Detection: Evaluating Face, Voice, and
@@ -32,7 +43,7 @@ v.shiroorkar@somaiya.edu}
 \textit{KJ Somaiya School of Engineering}\\
 Mumbai, India \\
 adithya.j@somaiya.edu}
-\and
+\linebreakand
 \IEEEauthorblockN{Shivansh Gupta}
 \IEEEauthorblockA{\textit{Dept. of Electronics and Computer Engineering} \\
 \textit{KJ Somaiya School of Engineering}\\
@@ -49,19 +60,19 @@ tejashree@somaiya.edu}
 \maketitle
 
 \begin{abstract}
-We train and test an audio-visual deepfake detector built from three models. A
-face model (EfficientNet-B0 with a GRU over face frames) and a voice model
-(Wav2Vec2 Base) learn from real and fake clips. A lip-sync model, a small
-alignment head on frozen AV-HuBERT features, learns from real videos only and
-flags clips whose lips and voice disagree. A logistic regression combines the
-three scores, and decision thresholds can be set from real clips of a new
-source. All models train on FakeAVCeleb, split by person, and are tested on
-DFDC, LAV-DF and HiFi-AVDF, which they never saw. Benchmark files give their
-labels away: codecs and edge silence alone predict FakeAVCeleb at
-{{audit.fakeavceleb.raw.clip}} AUC. So we train and test on copies cleaned the
-way an upload cleans a file, and check every model against what the cleaned
-files still reveal ({{audit.fakeavceleb.neutral.clip}}). On the
-identity-strict FakeAVCeleb test the combined detector reaches
+We build and test an audiovisual deepfake detector from three models. A face
+model (EfficientNet-B0 with a gated recurrent unit over face frames) and a
+voice model (Wav2Vec2 Base) learn from real and fake clips. A lip-sync model, a
+small alignment head on frozen AV-HuBERT features, learns from real videos
+only and flags clips whose lips and voice disagree. A logistic regression
+combines the three scores. All models train on FakeAVCeleb, split by person,
+and are tested on DFDC, LAV-DF and HiFi-AVDF, which they never saw. Benchmark
+files give their labels away: codecs and edge silence alone predict the
+FakeAVCeleb label with an area under the receiver operating characteristic
+curve (AUC) of {{audit.fakeavceleb.raw.clip}}. We therefore train and test on
+copies cleaned the way an upload cleans a file, and check every model against
+what the cleaned files still reveal ({{audit.fakeavceleb.neutral.clip}} AUC).
+On the identity-strict FakeAVCeleb test the combined detector reaches
 {{h2.test-identity-strict.auc.fusion.min}} to
 {{h2.test-identity-strict.auc.fusion.max}} AUC, against
 {{h2.test-identity-strict.auc.visual.min}} to
@@ -70,27 +81,28 @@ lip-sync model scores {{sync.test.seed17.auc}} to {{sync.test.seed29.auc}}
 without seeing a fake, ranks manipulation methods as its design predicts, and
 reacts to audio moved by one frame. On the unseen corpora the detector falls
 to between {{h2.lavdf-window.auc.fusion.min}} and {{h2.dfdc.auc.fusion.max}},
-and the lip-sync model fails on Sora~2, which makes lips and voice together.
-Thresholds from 200 real clips of a new corpus bring false alarms on HiFi-AVDF
-to near 0.05 but catch few fakes. Every test was written down before the runs.
+and the lip-sync model fails on Sora~2, which generates lips and voice
+together. Thresholds set from 200 real clips of a new corpus bring false alarms
+on HiFi-AVDF to near 5\% but catch few fakes. Every test was preregistered.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Audio-visual deepfake detection, multimodal fusion, lip-sync detection,
-self-supervised features, shortcut learning, false-alarm control.
+Audiovisual deepfake detection, false-alarm control, lip-sync detection,
+multimodal fusion, self-supervised features, shortcut learning.
 \end{IEEEkeywords}
 
 \section{Introduction}
 
-An audio-visual deepfake can change the face, the voice, or both. A swapped
+An audiovisual deepfake can change the face, the voice, or both. A swapped
 face can keep the original voice; a cloned voice can play over a real face; a
 generated mouth can be redrawn to say new words. No single kind of model sees
 all of these. We therefore build a detector from three: a face model, a voice
 model, and a lip-sync model that asks whether the lips match the words.
 
-Detectors of this kind report AUC near 0.99 on their own benchmarks and often
+Detectors of this kind report an area under the receiver operating
+characteristic curve (AUC) near 0.99 on their own benchmarks and often
 fall to chance elsewhere. Part of the reason lies in the training data. In
-FakeAVCeleb~\cite{fakeavceleb}, the most used audio-visual benchmark, real
+FakeAVCeleb~\cite{fakeavceleb}, the most used audiovisual benchmark, real
 clips are H.264 video with AAC audio, cloned voices over real video are stored
 as MP3, and nine face swaps in ten as MPEG-4. A model trained on these files
 can learn the encoder instead of the face, and the clue disappears once a
@@ -122,9 +134,9 @@ down before the runs, and we report the one that failed.
 \section{The Detector}
 \label{sec:method}
 
-\begin{figure*}[htbp]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=0.92\textwidth]{fig_pipeline.png}
+\includegraphics[width=\textwidth]{fig_pipeline.pdf}
 \caption{The detector. A video is cleaned the way an upload would clean it,
 scored by three trained models (face, voice, lip sync), and each score is
 compared with the scores of real videos. The file audit is a control: it
@@ -143,7 +155,7 @@ do not simply read the file (Section~\ref{sec:audit}).
 \subsection{Face and voice models}
 \label{sec:paths}
 
-The face model is EfficientNet-B0 with a GRU over the face crops of a clip's
+The face model is EfficientNet-B0 with a gated recurrent unit (GRU) over the face crops of a clip's
 frames, trained on whether the video is fake. The voice model is Wav2Vec2 Base
 with attentive pooling over its frame features, trained on whether the audio
 is fake. Both train on cleaned FakeAVCeleb, thinned to three video-fake clips
@@ -155,16 +167,18 @@ threshold on validation balanced accuracy.
 \label{sec:sync}
 
 The lip-sync model asks whether the lips match the sound. We crop 88-pixel
-grey mouth images at 25~fps from face landmarks, and a frozen AV-HuBERT Base
+gray mouth images at 25~fps from face landmarks, and a frozen AV-HuBERT Base
 encoder~\cite{avhubert} encodes the lips and the audio in two separate passes.
 Each cleaned clip gives two 2~s windows, at 0~s and 1~s. A small alignment head
 takes a lips frame and an audio frame, with their product and absolute
 difference, and predicts whether they belong together. Positive pairs are
 aligned frames of a real clip; negative pairs are the same lips with audio
-from another time or another clip. The head trains and picks its epoch on
-real clips only, so it never sees a fake and cannot learn a generator's file
-habits. A window's score is its mean misfit, $-\log\sigma(g)$ over aligned
-frame pairs, where $g$ is the head's logit; a clip's score is the mean over its
+shifted by 5 to 20 frames or from another clip. The head trains with AdamW
+(learning rate $10^{-3}$, weight decay $10^{-4}$) for 10 epochs and keeps the
+epoch with the lowest alignment loss on real validation clips, so it never sees
+a fake and cannot learn a generator's file habits. A window's score is its mean
+misfit, $-\log\sigma(g)$ over aligned frame pairs, where $g$ is the head's
+logit and $\sigma$ the logistic function; a clip's score is the mean over its
 windows.
 
 \subsection{Combining the three models}
@@ -195,7 +209,7 @@ use either. We clean every training and test clip the way an upload would.
 
 Our first cleaning step cut each clip with an ffmpeg input seek, normalized
 loudness with a standard filter and re-encoded both streams. It looked
-correct, but the audit disagreed (Table~\ref{tab:h1}). AAC encoders add a short
+correct, but the audit disagreed (Section~\ref{sec:left}). AAC encoders add a short
 run of priming samples at the start of a stream, and re-muxing exposed each
 source's priming differently. Face-swapped clips gained leading silence that
 real clips did not. Cleaning had put the clue back.
@@ -247,19 +261,25 @@ or set a threshold for anything, except the real-only calibration clips of
 Section~\ref{sec:alarms}. They are LAV-DF~\cite{lavdf}, where single words are
 edited inside real recordings, sampled by original recording so that real and
 fake files share speaker, room and camera; a DFDC~\cite{dfdc} subset whose
-fakes are face swaps with the original voice; and HiFi-AVDF, made with Kling~2.5,
+fakes are face swaps with the original voice; and HiFi-AVDF~\cite{havic}, made with Kling~2.5,
 PixVerse~V5, Seedance~1.0, Sora~2, Veo~3.1 and Wan~2.5. Each is audited before
 and after cleaning.
 
 LAV-DF needs a second label. Cleaning keeps 3.00~s from the first sound, but
 LAV-DF edits single words anywhere in a longer recording. In 1,307 of its 2,823
 fake clips the kept window holds no edited time, so under the file label they
-are real footage labelled fake. We add a window label, fake if the window
+are real footage labeled fake. We add a window label, fake if the window
 overlaps edited time by at least one frame, and report both.
 
-\textit{Measures.} The main measure is ROC-AUC: 0.5 is guessing and 1.0 is
+\textit{Measures.} The main measure is AUC: 0.5 is guessing and 1.0 is
 perfect. Every model is trained at seeds 17, 29 and 43, and intervals are 95\%
 from 1,000 bootstrap resamples of people, not clips.
+
+\textit{Implementation.} We use Python 3.13, PyTorch 2.12, Transformers 5.13,
+scikit-learn 1.9 (the file audit uses its histogram gradient-boosted trees),
+MediaPipe 1.2 for face landmarks and FFmpeg 8.1, with every Python dependency
+pinned in a lockfile. Everything runs on one PC with an AMD Ryzen~5 5600X,
+32~GB of memory and an NVIDIA GeForce RTX 5070~Ti with 16~GB.
 
 \textit{Preregistered tests.} Four tests were written down with their pass
 marks before any model was trained on cleaned data (Table~\ref{tab:tests}).
@@ -300,7 +320,7 @@ subsection examines it.
 
 \begin{table}[htbp]
 \caption{Face and voice models on the identity-strict cleaned FakeAVCeleb test
-(ROC-AUC, 95\% interval), each on its own label}
+(AUC, 95\% interval), each on its own label}
 \label{tab:branches}
 \centering
 \begin{tabular}{lrr}
@@ -315,13 +335,14 @@ Seed & Face (video label) & Voice (audio label) \\
 \end{table}
 
 \begin{table}[htbp]
-\caption{Lip-sync model on cleaned FakeAVCeleb (ROC-AUC with 95\% interval);
-false-positive rate and balanced accuracy at the validation threshold}
+\caption{Lip-sync model on cleaned FakeAVCeleb (AUC with 95\% interval);
+false-positive rate (FPR) and balanced accuracy (Bal. acc.) at the validation
+threshold}
 \label{tab:sync}
 \centering
 \begin{tabular}{llrr}
 \toprule
-Seed & ROC-AUC & FPR & Bal. acc. \\
+Seed & AUC & FPR & Bal. acc. \\
 \midrule
 \multicolumn{4}{l}{\textit{Test, {{sync.test.seed17.n|int}} clips}} \\
 17 & {{sync.test.seed17.auc}} [{{sync.test.seed17.auc_low}}, {{sync.test.seed17.auc_high}}] & {{sync.test.seed17.fpr}} & {{sync.test.seed17.balanced_accuracy}} \\
@@ -337,8 +358,8 @@ Seed & ROC-AUC & FPR & Bal. acc. \\
 \end{table}
 
 \begin{table}[htbp]
-\caption{Lip-sync model ROC-AUC per manipulation method, cleaned FakeAVCeleb
-test}
+\caption{Lip-sync model AUC per manipulation method, cleaned FakeAVCeleb
+test (RTVC: Real-Time Voice Cloning)}
 \label{tab:methods}
 \centering
 \begin{tabular}{lrrr}
@@ -389,7 +410,7 @@ so part of the voice-cloning row may still come from it.
 
 
 \begin{table*}[htbp]
-\caption{H2: combined models minus the face model alone (ROC-AUC) per seed,
+\caption{H2: combined models minus the face model alone (AUC) per seed,
 and the mean of three seeds with a 95\% interval; Holm at 0.05 over the first
 three rows}
 \label{tab:h2}
@@ -407,36 +428,41 @@ HiFi-AVDF (outside the test) & {{h2.hifiavdf.clips|int}} & {{h2.hifiavdf.seed17}
 \end{tabular}
 \end{table*}
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{fig_h2.png}}
+% Natural size, so every label prints at the size it was drawn (8 pt or more).
+\begin{figure*}[!t]
+\centering
+\includegraphics{fig_h2.pdf}
 \caption{Gain from combining the three models over the face model alone: the
 mean of three seeds with its 95\% interval, and each seed as a dot
 (Table~\ref{tab:h2}).}
 \label{fig:h2}
-\end{figure}
+\end{figure*}
 
 \begin{table}[htbp]
-\caption{ROC-AUC of each model on the real-or-fake label, over the clips H2
-compares: lowest and highest of three seeds}
+\caption{AUC of each model on the real-or-fake label, over the clips H2
+compares: lowest and highest of three seeds (FakeAVCeleb: identity-strict
+test; LAV-DF: window label)}
 \label{tab:h2levels}
 \centering
-\small
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{lllll}
+\begin{tabular}{@{}llrrrr@{}}
 \toprule
-Corpus & Face & Voice & Lip sync & Combined \\
+Corpus & Seeds & Face & Voice & Lip sync & Combined \\
 \midrule
-FakeAVCeleb, strict & {{h2.test-identity-strict.auc.visual.min}}, {{h2.test-identity-strict.auc.visual.max}} & {{h2.test-identity-strict.auc.audio.min}}, {{h2.test-identity-strict.auc.audio.max}} & {{h2.test-identity-strict.auc.sync.min}}, {{h2.test-identity-strict.auc.sync.max}} & {{h2.test-identity-strict.auc.fusion.min}}, {{h2.test-identity-strict.auc.fusion.max}} \\
-DFDC & {{h2.dfdc.auc.visual.min}}, {{h2.dfdc.auc.visual.max}} & {{h2.dfdc.auc.audio.min}}, {{h2.dfdc.auc.audio.max}} & {{h2.dfdc.auc.sync.min}}, {{h2.dfdc.auc.sync.max}} & {{h2.dfdc.auc.fusion.min}}, {{h2.dfdc.auc.fusion.max}} \\
-LAV-DF, window & {{h2.lavdf-window.auc.visual.min}}, {{h2.lavdf-window.auc.visual.max}} & {{h2.lavdf-window.auc.audio.min}}, {{h2.lavdf-window.auc.audio.max}} & {{h2.lavdf-window.auc.sync.min}}, {{h2.lavdf-window.auc.sync.max}} & {{h2.lavdf-window.auc.fusion.min}}, {{h2.lavdf-window.auc.fusion.max}} \\
+FakeAVCeleb & lowest & {{h2.test-identity-strict.auc.visual.min}} & {{h2.test-identity-strict.auc.audio.min}} & {{h2.test-identity-strict.auc.sync.min}} & {{h2.test-identity-strict.auc.fusion.min}} \\
+ & highest & {{h2.test-identity-strict.auc.visual.max}} & {{h2.test-identity-strict.auc.audio.max}} & {{h2.test-identity-strict.auc.sync.max}} & {{h2.test-identity-strict.auc.fusion.max}} \\
+DFDC & lowest & {{h2.dfdc.auc.visual.min}} & {{h2.dfdc.auc.audio.min}} & {{h2.dfdc.auc.sync.min}} & {{h2.dfdc.auc.fusion.min}} \\
+ & highest & {{h2.dfdc.auc.visual.max}} & {{h2.dfdc.auc.audio.max}} & {{h2.dfdc.auc.sync.max}} & {{h2.dfdc.auc.fusion.max}} \\
+LAV-DF & lowest & {{h2.lavdf-window.auc.visual.min}} & {{h2.lavdf-window.auc.audio.min}} & {{h2.lavdf-window.auc.sync.min}} & {{h2.lavdf-window.auc.fusion.min}} \\
+ & highest & {{h2.lavdf-window.auc.visual.max}} & {{h2.lavdf-window.auc.audio.max}} & {{h2.lavdf-window.auc.sync.max}} & {{h2.lavdf-window.auc.fusion.max}} \\
 \midrule
-HiFi-AVDF & {{h2.hifiavdf.auc.visual.min}}, {{h2.hifiavdf.auc.visual.max}} & {{h2.hifiavdf.auc.audio.min}}, {{h2.hifiavdf.auc.audio.max}} & {{h2.hifiavdf.auc.sync.min}}, {{h2.hifiavdf.auc.sync.max}} & {{h2.hifiavdf.auc.fusion.min}}, {{h2.hifiavdf.auc.fusion.max}} \\
+HiFi-AVDF & lowest & {{h2.hifiavdf.auc.visual.min}} & {{h2.hifiavdf.auc.audio.min}} & {{h2.hifiavdf.auc.sync.min}} & {{h2.hifiavdf.auc.fusion.min}} \\
+ & highest & {{h2.hifiavdf.auc.visual.max}} & {{h2.hifiavdf.auc.audio.max}} & {{h2.hifiavdf.auc.sync.max}} & {{h2.hifiavdf.auc.fusion.max}} \\
 \bottomrule
-\end{tabular}}
+\end{tabular}
 \end{table}
 
 \begin{table*}[htbp]
-\caption{Exploratory: ROC-AUC on the real-or-fake label of each model, the
+\caption{Exploratory: AUC on the real-or-fake label of each model, the
 preregistered combination, a combination fit on the other two corpora, and an
 upper bound fit on the corpus's own labels; mean of three seeds}
 \label{tab:a12}
@@ -452,16 +478,17 @@ HiFi-AVDF & {{a12.hifiavdf.auc.visual}} & {{a12.hifiavdf.auc.audio}} & {{a12.hif
 \end{tabular}
 \end{table*}
 
-On the identity-strict test the combined detector scores
+H2 asks whether combining all three beats the face model alone on the
+identity-strict FakeAVCeleb test, DFDC and LAV-DF, on the real-or-fake label,
+as the mean over seeds with one shared bootstrap of people and a Holm
+correction over three corpora. It holds by that rule: FakeAVCeleb and LAV-DF
+survive the correction and DFDC does not (Table~\ref{tab:h2},
+Fig.~\ref{fig:h2}). On the identity-strict test the combined detector scores
 {{h2.test-identity-strict.auc.fusion.min}} to
 {{h2.test-identity-strict.auc.fusion.max}} on the real-or-fake label, against
 {{h2.test-identity-strict.auc.visual.min}} to
 {{h2.test-identity-strict.auc.visual.max}} for the face model alone
-(Table~\ref{tab:h2levels}). H2 asks whether combining all three beats the face model alone on the identity-strict FakeAVCeleb test, DFDC and
-LAV-DF, on the real-or-fake label, as the mean over seeds with
-one shared bootstrap of people and a Holm correction over three corpora. It
-holds by that rule: FakeAVCeleb and LAV-DF survive the correction and DFDC does
-not (Table~\ref{tab:h2}, Fig.~\ref{fig:h2}). The seed-17 weights on the
+(Table~\ref{tab:h2levels}). The seed-17 weights on the
 standardized logits are {{h2.weights.seed17.visual}} (face),
 {{h2.weights.seed17.audio}} (voice) and {{h2.weights.seed17.sync}} (lip sync).
 
@@ -516,7 +543,7 @@ models transfers between these corpora.
 \label{sec:new}
 
 \begin{table*}[htbp]
-\caption{Lip-sync model ROC-AUC on the locked corpora after cleaning (95\%
+\caption{Lip-sync model AUC on the locked corpora after cleaning (95\%
 interval), beside each corpus's cleaned file-clue score}
 \label{tab:cross}
 \centering
@@ -532,15 +559,17 @@ HiFi-AVDF & {{sync.hifiavdf.seed17.scored|int}} & {{sync.hifiavdf.seed17.auc}} [
 \end{tabular}
 \end{table*}
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{fig_cross_corpus.png}}
-\caption{Lip-sync model ROC-AUC on its own test set and on the locked corpora,
+% Natural size, so every label prints at the size it was drawn (8 pt or more).
+\begin{figure*}[!t]
+\centering
+\includegraphics{fig_cross_corpus.pdf}
+\caption{Lip-sync model AUC on its own test set and on the locked corpora,
 for each seed (Table~\ref{tab:cross}).}
 \label{fig:cross}
-\end{figure}
+\end{figure*}
 
 \begin{table}[htbp]
-\caption{Lip-sync model ROC-AUC per generator, cleaned HiFi-AVDF}
+\caption{Lip-sync model AUC per generator, cleaned HiFi-AVDF}
 \label{tab:generators}
 \centering
 \begin{tabular}{lrrr}
@@ -612,12 +641,14 @@ HiFi-AVDF & 17 & {{h4.hifiavdf-seed17.source_validation.fpr}} & {{h4.hifiavdf-se
 \end{tabular}
 \end{table*}
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{fig_h4.png}}
+% Natural size, so every label prints at the size it was drawn (8 pt or more).
+\begin{figure*}[!t]
+\centering
+\includegraphics{fig_h4.pdf}
 \caption{Real clips wrongly flagged under each threshold, mean of three seeds
 (Table~\ref{tab:h4}).}
 \label{fig:h4}
-\end{figure}
+\end{figure*}
 
 A platform cannot label the fakes in its own traffic, but it has plenty of real
 clips. H4 asks whether 200 of them are enough to set a threshold that keeps
@@ -650,7 +681,7 @@ files give away. This subsection gives that control, on the original files
 and after cleaning.
 
 \begin{table}[htbp]
-\caption{File-clue score (ROC-AUC) from file details and audio edges alone}
+\caption{File-clue score (AUC) from file details and audio edges alone}
 \label{tab:ceiling}
 \centering
 \begin{tabular}{lrrrr}
@@ -707,7 +738,7 @@ reason detectors trained on FakeAVCeleb fall toward chance there.
 \label{sec:left}
 
 \begin{table}[htbp]
-\caption{H1: file-clue score (ROC-AUC) on cleaned FakeAVCeleb; the pass mark is
+\caption{H1: file-clue score (AUC) on cleaned FakeAVCeleb; the pass mark is
 0.60 on the real-or-fake label}
 \label{tab:h1}
 \centering
@@ -747,27 +778,31 @@ keep fewer and longer fakes.
 \label{sec:further}
 
 \begin{table}[htbp]
-\caption{Exploratory: stronger frozen backbones minus our models, ROC-AUC on
-each model's own label, mean of three seeds with a 95\% interval}
+\caption{Exploratory: stronger frozen backbones minus our models, AUC on
+each model's own label, mean of three seeds with its 95\% interval below; DFDC
+has real audio only, so the voice label has one class}
 \label{tab:a11}
 \centering
-\small
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{lll}
+\begin{tabular}{@{}lrr@{}}
 \toprule
 Set & CLIP $-$ face & XLS-R $-$ voice \\
 \midrule
-FakeAVCeleb, strict & {{a11.clip-vs-visual.test-identity-strict.estimate}} [{{a11.clip-vs-visual.test-identity-strict.lower}}, {{a11.clip-vs-visual.test-identity-strict.upper}}] & {{a11.xlsr-vs-audio.test-identity-strict.estimate}} [{{a11.xlsr-vs-audio.test-identity-strict.lower}}, {{a11.xlsr-vs-audio.test-identity-strict.upper}}] \\
-DFDC & {{a11.clip-vs-visual.dfdc.estimate}} [{{a11.clip-vs-visual.dfdc.lower}}, {{a11.clip-vs-visual.dfdc.upper}}] & one class \\
-LAV-DF test & {{a11.clip-vs-visual.lavdf-test.estimate}} [{{a11.clip-vs-visual.lavdf-test.lower}}, {{a11.clip-vs-visual.lavdf-test.upper}}] & {{a11.xlsr-vs-audio.lavdf-test.estimate}} [{{a11.xlsr-vs-audio.lavdf-test.lower}}, {{a11.xlsr-vs-audio.lavdf-test.upper}}] \\
-HiFi-AVDF & {{a11.clip-vs-visual.hifiavdf.estimate}} [{{a11.clip-vs-visual.hifiavdf.lower}}, {{a11.clip-vs-visual.hifiavdf.upper}}] & {{a11.xlsr-vs-audio.hifiavdf.estimate}} [{{a11.xlsr-vs-audio.hifiavdf.lower}}, {{a11.xlsr-vs-audio.hifiavdf.upper}}] \\
+FakeAVCeleb, strict & {{a11.clip-vs-visual.test-identity-strict.estimate}} & {{a11.xlsr-vs-audio.test-identity-strict.estimate}} \\
+ & [{{a11.clip-vs-visual.test-identity-strict.lower}}, {{a11.clip-vs-visual.test-identity-strict.upper}}] & [{{a11.xlsr-vs-audio.test-identity-strict.lower}}, {{a11.xlsr-vs-audio.test-identity-strict.upper}}] \\
+DFDC & {{a11.clip-vs-visual.dfdc.estimate}} & n/a \\
+ & [{{a11.clip-vs-visual.dfdc.lower}}, {{a11.clip-vs-visual.dfdc.upper}}] & \\
+LAV-DF test & {{a11.clip-vs-visual.lavdf-test.estimate}} & {{a11.xlsr-vs-audio.lavdf-test.estimate}} \\
+ & [{{a11.clip-vs-visual.lavdf-test.lower}}, {{a11.clip-vs-visual.lavdf-test.upper}}] & [{{a11.xlsr-vs-audio.lavdf-test.lower}}, {{a11.xlsr-vs-audio.lavdf-test.upper}}] \\
+HiFi-AVDF & {{a11.clip-vs-visual.hifiavdf.estimate}} & {{a11.xlsr-vs-audio.hifiavdf.estimate}} \\
+ & [{{a11.clip-vs-visual.hifiavdf.lower}}, {{a11.clip-vs-visual.hifiavdf.upper}}] & [{{a11.xlsr-vs-audio.hifiavdf.lower}}, {{a11.xlsr-vs-audio.hifiavdf.upper}}] \\
 \bottomrule
-\end{tabular}}
+\end{tabular}
 \end{table}
 
 \textit{Stronger frozen backbones.} Published work reports that frozen CLIP
-ViT-L/14 features transfer far better for faces, and XLS-R far better for
-speech, but that evidence comes from original files. Trained frozen on the same
+ViT-L/14 features transfer far better for faces~\cite{univfd, gend}, and XLS-R
+far better for speech~\cite{tak2022}, but that evidence comes from original
+files. Trained frozen on the same
 cleaned data, splits and seeds, neither transfers better
 (Table~\ref{tab:a11}). XLS-R matches our voice model at home and is worse on
 LAV-DF and HiFi-AVDF; on HiFi-AVDF it reaches
@@ -819,7 +854,7 @@ effect.
 \section{Related Work}
 \label{sec:related}
 
-\textit{Audio-visual detectors.} AVFF~\cite{avff} fuses audio and visual
+\textit{Audiovisual detectors.} AVFF~\cite{avff} fuses audio and visual
 features after pretraining on real speech and reports cross-corpus results,
 with no control for file clues. AVH-Align~\cite{smeu2025} trains an alignment
 model on frozen AV-HuBERT~\cite{avhubert} features from real clips only and
@@ -836,7 +871,7 @@ confirmed the silence clue, showed a Wav2Lip leak in FakeAVCeleb's protocol,
 and proposed a split by person and temporal jittering. For generated images,
 Grommelt et al.~\cite{grommelt} showed that JPEG compression and image size
 follow the label. Pagon et al.~\cite{pagon2026} ask what deepfake benchmarks
-measure with linear probes, but audit no audio-visual corpus and no file clues;
+measure with linear probes, but audit no audiovisual corpus and no file clues;
 DFD-Lab~\cite{dfdlab2026} reports near-chance AUC in the wild with no shortcut
 control. The silence clue is theirs. The codec census, cleaning applied to
 training and test data alike, and the HiFi-AVDF audit are ours.
@@ -852,7 +887,7 @@ guarantees from negative examples alone. Recent work shows that detector
 thresholds fail to transfer even when AUC holds~\cite{nguyen2026, laionmobile},
 and two concurrent records recalibrate on genuine data~\cite{mahdaoui2026,
 pgag2026}. We claim neither the method nor the idea; we apply it to an
-audio-visual video detector moved across corpora.
+audiovisual video detector moved across corpora.
 
 \section{Discussion and Limitations}
 \label{sec:discussion}
@@ -882,7 +917,7 @@ bitrate does not fix it. The test was defined on all clues, and it failed.
 \textit{A leftover audio clue.} The audio-label score after cleaning is
 {{audit.fakeavceleb.neutral.audio}}, from small edge differences and loudness
 after AAC encoding. The voice model does not rely on these two: with loudness
-levelled and 250~ms cut from each edge, its identity-strict AUC stays between
+leveled and 250~ms cut from each edge, its identity-strict AUC stays between
 {{a14.test-identity-strict.perturbed_min}} and
 {{a14.test-identity-strict.perturbed_max}}. Clues the audit did not name are not
 covered.
@@ -908,7 +943,7 @@ H4.
 \section{Conclusion}
 \label{sec:conclusion}
 
-We built an audio-visual deepfake detector from three trained models, face,
+We built an audiovisual deepfake detector from three trained models, face,
 voice and a lip-sync model that never sees a fake, and trained and tested it
 on files cleaned the way an upload would clean them. At home the combined
 detector reaches {{h2.test-identity-strict.auc.fusion.min}} to
@@ -921,16 +956,15 @@ combination transfers, and the lip-sync model cannot see video whose picture
 and sound were generated together. Thresholds set from real clips of the new
 source hold false alarms near the target but cannot raise the catch rate. The
 next step is training on several corpora with one held out at a time. We
-suggest that every audio-visual detector be trained and tested on cleaned
+suggest that every audiovisual detector be trained and tested on cleaned
 files, and its score reported beside the file-clue score of the same data.
 
-\appendices
-\section{Dated Changes to the Plan}
+\appendix[Dated Changes to the Plan]
 \label{app:changes}
 
 The plan (P-001) was registered on 2026-11-13, before any model was trained
-or scored on cleaned data. Each change below was dated and committed before
-the run it affected. ``Read'' marks a change made after a related result was seen. The changes
+or scored on cleaned data. Each change in Table~\ref{tab:changes} was dated and
+committed before the run it affected. ``Read'' marks a change made after a related result was seen. The changes
 marked exploratory produce exploratory results. A4 (the final cleaning, after
 the first failed H1) and A10 (the DFDC face fix) set the method of
 preregistered runs that had not yet happened, as P-001 requires; A9 adds a
@@ -941,7 +975,7 @@ second LAV-DF label beside the first.
 \label{tab:changes}
 \centering
 \small
-\begin{tabular}{llp{5.2cm}}
+\begin{tabular}{@{}llp{5.0cm}@{}}
 \toprule
 ID & Date & Change \\
 \midrule
@@ -972,24 +1006,36 @@ All design decisions, results and claims were reviewed by the authors.
 \bibitem{fakeavceleb} H. Khalid, S. Tariq, M. Kim, and S. S. Woo,
 ``FakeAVCeleb: A novel audio-video multimodal deepfake dataset,'' in
 \textit{Proc. NeurIPS Datasets and Benchmarks Track}, 2021.
+\bibitem{avhubert} B. Shi, W.-N. Hsu, K. Lakhotia, and A. Mohamed, ``Learning
+audio-visual speech representation by masked multimodal cluster prediction,''
+in \textit{Proc. ICLR}, 2022.
+\bibitem{bates2023} S. Bates, E. Cand\`es, L. Lei, Y. Romano, and M. Sesia,
+``Testing for outliers with conformal p-values,'' \textit{Annals of
+Statistics}, vol. 51, no. 1, 2023.
+\bibitem{tong2018} X. Tong, Y. Feng, and J. J. Li, ``Neyman-Pearson
+classification algorithms and NP receiver operating characteristics,''
+\textit{Science Advances}, vol. 4, no. 2, 2018.
 \bibitem{lavdf} Z. Cai, K. Stefanov, A. Dhall, and M. Hayat, ``Do you really
 mean that? Content driven audio-visual deepfake dataset and multimodal method
 for temporal forgery localization,'' in \textit{Proc. DICTA}, 2022.
-\bibitem{dfdc} B. Dolhansky, J. Bitton, B. Pflaum, J. Lu, R. Howes, M. Wang,
-and C. Canton Ferrer, ``The DeepFake Detection Challenge (DFDC) dataset,''
+\bibitem{dfdc} B. Dolhansky \textit{et al.}, ``The DeepFake Detection Challenge (DFDC) dataset,''
 arXiv:2006.07397, 2020.
 \bibitem{havic} J. Peng, Y. Wang, Y. Li, L. Kong, and X. Hong, ``Leave no
 stone unturned: Uncovering holistic audio-visual intrinsic coherence for
 deepfake detection,'' in \textit{Proc. CVPR Findings}, 2026, arXiv:2603.23960.
-\bibitem{avhubert} B. Shi, W.-N. Hsu, K. Lakhotia, and A. Mohamed, ``Learning
-audio-visual speech representation by masked multimodal cluster prediction,''
-in \textit{Proc. ICLR}, 2022.
-\bibitem{avff} T. Oorloff, S. Koppisetti, N. Bonettini, D. Solanki,
-B. Colman, Y. Yacoob, A. Shahriyari, and G. Bharaj, ``AVFF: Audio-visual
-feature fusion for video deepfake detection,'' in \textit{Proc. CVPR}, 2024.
+\bibitem{univfd} U. Ojha, Y. Li, and Y. J. Lee, ``Towards universal fake image
+detectors that generalize across generative models,'' in \textit{Proc. CVPR},
+2023.
+\bibitem{gend} A. Yermakov, J. Cech, J. Matas, and M. Fritz, ``Deepfake
+detection that generalizes across benchmarks,'' arXiv:2508.06248, 2025.
+\bibitem{tak2022} H. Tak, M. Todisco, X. Wang, J.-W. Jung, J. Yamagishi,
+and N. Evans, ``Automatic speaker verification spoofing and deepfake detection
+using wav2vec 2.0 and data augmentation,'' in \textit{Proc. Odyssey}, 2022.
 \bibitem{smeu2025} S. Smeu, D.-A. Boldisor, D. Oneata, and E. Oneata,
 ``Circumventing shortcuts in audio-visual deepfake detection datasets with
 unsupervised learning,'' in \textit{Proc. CVPR}, 2025, arXiv:2412.00175.
+\bibitem{avff} T. Oorloff \textit{et al.}, ``AVFF: Audio-visual
+feature fusion for video deepfake detection,'' in \textit{Proc. CVPR}, 2024.
 \bibitem{muller2021} N. M. M\"uller, F. Dieckmann, P. Czempin, R. Canals,
 K. B\"ottinger, and J. Williams, ``Speech is silver, silence is golden: What do
 ASVspoof-trained models really learn?'' in \textit{Proc. ASVspoof 2021
@@ -997,15 +1043,15 @@ Workshop}, 2021.
 \bibitem{deepfakedoctor} M. Klemt, C. Segna, and A. Rohrbach, ``DeepFake
 Doctor: Diagnosing and treating audio-video fake detection,''
 arXiv:2506.05851, 2025.
+\bibitem{grommelt} P. Grommelt \textit{et al.}, ``Fake or JPEG? Revealing
+common biases in generated image detection datasets,'' arXiv:2403.17608,
+2024.
 \bibitem{pagon2026} S. Pagon, Y. Shen, V. Asnani, and F. Liu, ``What do
 deepfake benchmarks measure? An audit using frozen self-supervised
 representations,'' arXiv:2606.26384, 2026.
 \bibitem{dfdlab2026} J. Rybarczyk, M. Roszkowski, and J. Komorowski,
 ``DFD-Lab: A modular audio-visual deepfake detection pipeline,''
 arXiv:2609.23830, 2026.
-\bibitem{grommelt} P. Grommelt \textit{et al.}, ``Fake or JPEG? Revealing
-common biases in generated image detection datasets,'' arXiv:2403.17608,
-2024.
 \bibitem{multimodaltrace} M. A. Raza and K. M. Malik, ``Multimodaltrace:
 Deepfake detection using audiovisual representation learning,'' in
 \textit{Proc. CVPR Workshops}, 2023.
@@ -1016,12 +1062,6 @@ modality-agnostic deepfakes detection,'' arXiv:2307.14491, 2023; published as
 \bibitem{mrdf} H. Zou, M. Shen, Y. Hu, C. Chen, E. S. Chng, and D. Rajan,
 ``Cross-modality and within-modality regularization for audio-visual
 deepfake detection,'' in \textit{Proc. ICASSP}, 2024.
-\bibitem{bates2023} S. Bates, E. Cand\`es, L. Lei, Y. Romano, and M. Sesia,
-``Testing for outliers with conformal p-values,'' \textit{Annals of
-Statistics}, vol. 51, no. 1, 2023.
-\bibitem{tong2018} X. Tong, Y. Feng, and J. J. Li, ``Neyman-Pearson
-classification algorithms and NP receiver operating characteristics,''
-\textit{Science Advances}, vol. 4, no. 2, 2018.
 \bibitem{nguyen2026} D. Nguyen \textit{et al.}, ``When AUC misleads:
 Polarization-aware evaluation of deepfake detectors under domain shift,''
 arXiv:2606.19184, 2026.
