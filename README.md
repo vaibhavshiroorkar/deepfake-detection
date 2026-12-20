@@ -1,8 +1,16 @@
 # Multimodal Audio-Visual Deepfake Detection
 
-A final-year project that checks a talking-head video for signs of a deepfake. Three trained models look at it: one at the face, one at the voice, and one at whether the lips move with the words. The website gives a plain answer and shows each model's score along the video.
+How well does a deepfake detector work on a new kind of video?
 
-**Website:** https://vaibhavshiroorkar.github.io/deepfake-detection/ (the detector runs on our own PC, so it answers only while that PC is on).
+Our team checks faces, voices, lip sync and signs of generated video.
+At the same thresholds, the system caught 72% of fakes on FakeAVCeleb with new speakers and 4% on DFDC.
+[Compare all four test sets](#how-well-it-works), including the false alarms.
+
+- [Try the browser research demo](https://huggingface.co/spaces/vaibhavshiroorkar/deepfake-generalization) to explore generalization.
+- [Open the full detector](https://vaibhavshiroorkar.github.io/deepfake-detection/). It only answers while our PC is online.
+- [Read the study](docs/FINAL.md) to see how we tested for shortcuts in the data.
+
+Treat a score as a clue. A low score cannot prove a clip is genuine.
 
 By Vaibhav Shiroorkar, Adithya Jithesh and Shivansh Gupta, guided by Dr. Tejashree Phatak, K. J. Somaiya School of Engineering. Equal credit; see [AUTHORS.md](AUTHORS.md).
 
