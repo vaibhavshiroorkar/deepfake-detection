@@ -18,6 +18,7 @@ import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from itertools import takewhile
 from pathlib import Path
 
 from deepfake_detection.webapp import describe as describe_module
@@ -93,7 +94,8 @@ class Detector:
                 "finished": None,
             }
             self._done[job] = threading.Event()
-        self._queue.put((job, upload, mode))
+            # Under the lock, so the queue and `_jobs` hold the uploads in the same order.
+            self._queue.put((job, upload, mode))
         return job
 
     def status(self, job: str) -> dict | None:
@@ -104,8 +106,9 @@ class Detector:
             ahead = (
                 sum(
                     1
-                    for other, s in self._jobs.items()
-                    if s["status"] == "waiting" and other < job
+                    # `_jobs` keeps the order of arrival; the ids are random.
+                    for other in takewhile(lambda other: other != job, self._jobs)
+                    if self._jobs[other]["status"] == "waiting"
                 )
                 if state["status"] == "waiting"
                 else 0

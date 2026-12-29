@@ -144,6 +144,34 @@ def test_one_job_runs_and_three_wait_then_the_detector_is_busy(tmp_path) -> None
     assert all(_finished(detector, job)["status"] == "done" for job in jobs)
 
 
+def test_a_waiting_job_counts_only_the_uploads_before_it(tmp_path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from deepfake_detection.webapp import detector as module
+
+    # Job ids are random, so their order says nothing about who came first.
+    ids = iter("dbca")
+    monkeypatch.setattr(module.uuid, "uuid4", lambda: SimpleNamespace(hex=next(ids)))
+    gate, started = threading.Event(), threading.Event()
+
+    class Blocking(FakeScorer):
+        def score(self, *args, **kwargs):
+            started.set()
+            return super().score(*args, **kwargs)
+
+    detector = Detector(
+        lambda: Blocking(gate=gate), _calibration(), workroot=tmp_path / "work"
+    )
+    running = detector.submit(_upload(tmp_path, "0.mp4"))
+    assert started.wait(5)
+    waiting = [detector.submit(_upload(tmp_path, f"{i}.mp4")) for i in (1, 2, 3)]
+    ahead = [detector.status(job).get("ahead", 0) for job in [running, *waiting]]
+    gate.set()
+    for job in waiting:
+        detector.wait(job, timeout=5)
+    assert ahead == [0, 0, 1, 2]
+
+
 def test_an_unknown_job_has_no_status(tmp_path) -> None:
     detector = Detector(
         lambda: FakeScorer(), _calibration(), workroot=tmp_path / "work"
